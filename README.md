@@ -1,5 +1,13 @@
 # RepoLens
 
+[下载 Windows x64 免安装版](https://github.com/ALT-s25/repo-lens/releases/download/v0.3.0/RepoLens.exe) · [打开源码实验课](LESSON.md)
+
+双击启动。请先点「浏览」选择项目目录。程序未签名。下文中 Python 安装步骤仅用于源码版。
+
+### 可选的本地 AI
+
+启动 Ollama 并准备本地模型，例如运行 `ollama pull qwen2.5:3b`（需要下载模型）。先运行项目分析，检查预览，填写已安装的本地模型名，点击「AI 解读」。只在确认后把预览发到 127.0.0.1:11434，结果追加到原文。请检查生成内容再保存。无需模型也可使用基础功能。
+
 用 Python AST 分析本地 Python 项目的模块依赖，生成可在 GitHub Markdown 中展示的 Mermaid 图。
 
 ## 打开桌面版

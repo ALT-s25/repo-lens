@@ -17,15 +17,19 @@ ROOT = Path(__file__).resolve().parent
 queue = Queue()
 
 
+import main
+import json
+
+
+def compute(args):
+    return main.report(Path(args[0]))
+
+
 def run(args):
     try:
-        result = subprocess.run(
-            [sys.executable, str(ROOT / "main.py"), *args],
-            capture_output=True, encoding="utf-8", errors="replace", timeout=90,
-            env={**os.environ, "PYTHONIOENCODING": "utf-8"})
-        queue.put((result.returncode, result.stderr if result.returncode else result.stdout))
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        queue.put((1, str(exc)))
+        queue.put((0,compute(args)))
+    except Exception as exc:
+        queue.put((1,str(exc)))
 
 
 def poll():
@@ -36,6 +40,7 @@ def poll():
     display.delete("1.0", "end")
     display.insert("end", output)
     status.set("执行失败，请检查输入和权限" if code else "已完成，可复制或另存结果")
+    ai.config(state="normal")
     start.config(state="normal")
 
 
@@ -56,6 +61,7 @@ def execute():
         args.append(port)
     start.config(state="disabled")
     status.set("处理中…")
+    ai.config(state="disabled")
     Thread(target=run, args=(args,), daemon=True).start()
     window.after(120, poll)
 
@@ -86,8 +92,8 @@ def copy():
 
 window = tk.Tk()
 window.title(NAME)
-window.geometry("900x700")
-window.minsize(640, 540)
+window.geometry("960x760")
+window.minsize(720, 660)
 window.configure(bg="#f2f5f9")
 window.option_add("*Font", "{Microsoft YaHei UI} 11")
 tk.Label(window, text=NAME, font=("Segoe UI", 17, "bold"), bg=COLOR, fg="white",
@@ -95,7 +101,7 @@ tk.Label(window, text=NAME, font=("Segoe UI", 17, "bold"), bg=COLOR, fg="white",
 panel = tk.Frame(window, bg="#f2f5f9")
 panel.pack(fill="both", expand=True, padx=30, pady=18)
 tk.Label(panel, text=TITLE, bg=panel["bg"], fg="#162638", font=("Microsoft YaHei UI", 18, "bold")).pack(anchor="w")
-tk.Label(panel, text=HELP, bg=panel["bg"], fg="#41556c", wraplength=565, justify="left").pack(anchor="w", pady=8)
+tk.Label(panel, text=HELP, bg=panel["bg"], fg="#41556c", wraplength=620, justify="left").pack(anchor="w", pady=8)
 
 
 def button(parent, text, command, bg="white", fg="#203550"):
@@ -120,20 +126,50 @@ def entry(label, value):
 
 
 if NAME in ("ReadmeCraft", "RepoLens"):
-    row, field = entry("项目目录", str(ROOT))
+    row, field = entry("项目目录", "" if getattr(sys,"frozen",False) else str(ROOT))
     button(row, "浏览…", choose)
     if NAME == "ReadmeCraft":
         _, summary = entry("项目用途", "一个帮助开发者整理项目说明的工具")
 elif NAME == "PortPilot":
     _, field = entry("端口号", "8765")
+from assistant_local import enrich
+
+
+def enhance():
+    content = display.get("1.0","end-1c")
+    model = model_name.get()
+    if not messagebox.askokcancel("本地 AI", "将当前预览文字发送给本机 Ollama。请确认使用本地模型。"):
+        return
+    start.config(state="disabled")
+    ai.config(state="disabled")
+    status.set("等待本地模型，最多等待 120 秒…")
+    def worker():
+        try:
+            queue.put((0,content+"\n\n---\n\n"+enrich(content,model)))
+        except Exception as exc:
+            queue.put((1,content+"\n\n请检查 Ollama 服务和模型名称。"+str(exc)))
+    Thread(target=worker,daemon=True).start()
+    window.after(120,poll)
+
+
+_, model_name = entry("Ollama 模型", "qwen2.5:3b")
 toolbar = line()
 start = button(toolbar, ACTION, execute, COLOR, "white")
+ai = button(toolbar, "AI 解读", enhance)
 button(toolbar, "复制", copy)
 button(toolbar, "另存为…", save)
-status = tk.StringVar(value="就绪")
+status = tk.StringVar(value="结果预览   /   运行后将替换下方示例")
 tk.Label(panel, textvariable=status, bg=panel["bg"], fg=COLOR).pack(anchor="w", pady=6)
-display = ScrolledText(panel, bg="white", fg="#172d48", relief="flat", padx=16, pady=15,
+display = ScrolledText(panel, bg="#142438", fg="#d7eaff", insertbackground="white", relief="flat", padx=16, pady=15,
                        font=("Consolas", 12), wrap="word")
 display.pack(fill="both", expand=True)
 display.insert("end", "示例输出（尚未运行）\n\n" + 'graph LR\n  a["main"] --> b["utils"]')
-window.mainloop()
+if "--self-test" in sys.argv:
+    window.withdraw()
+    try:
+        assert compute(["."])
+    except Exception:
+        sys.exit(1)
+    window.destroy()
+else:
+    window.mainloop()
